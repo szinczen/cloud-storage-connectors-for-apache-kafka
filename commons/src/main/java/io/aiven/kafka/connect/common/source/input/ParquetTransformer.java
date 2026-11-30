@@ -31,6 +31,7 @@ import org.apache.kafka.connect.data.SchemaAndValue;
 import org.apache.kafka.connect.runtime.errors.ToleranceType;
 
 import io.aiven.kafka.connect.common.config.SourceCommonConfig;
+import io.aiven.kafka.connect.common.source.input.parquet.ConnectParquetReader;
 import io.aiven.kafka.connect.common.source.input.parquet.LocalInputFile;
 import io.aiven.kafka.connect.common.source.task.Context;
 
@@ -38,8 +39,6 @@ import io.confluent.connect.avro.AvroData;
 import org.apache.avro.generic.GenericRecord;
 import org.apache.commons.compress.utils.IOUtils;
 import org.apache.commons.io.function.IOSupplier;
-import org.apache.parquet.avro.AvroParquetReader;
-import org.apache.parquet.hadoop.ParquetReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -69,7 +68,7 @@ public class ParquetTransformer extends Transformer {
 
         return new StreamSpliterator(LOGGER, inputStreamIOSupplier) {
 
-            private ParquetReader<GenericRecord> reader;
+            private ConnectParquetReader reader;
             private File parquetFile;
 
             @Override
@@ -88,7 +87,7 @@ public class ParquetTransformer extends Transformer {
                 try (OutputStream outputStream = Files.newOutputStream(parquetFile.toPath())) {
                     IOUtils.copy(input, outputStream); // Copy input stream to temporary file
                 }
-                reader = AvroParquetReader.<GenericRecord>builder(new LocalInputFile(parquetFile.toPath())).build();
+                reader = new ConnectParquetReader(new LocalInputFile(parquetFile.toPath()));
 
             }
 
