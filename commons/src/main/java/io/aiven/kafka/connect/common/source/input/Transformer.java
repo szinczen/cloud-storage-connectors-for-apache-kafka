@@ -154,19 +154,32 @@ public abstract class Transformer {
                         inputStream = inputStreamIOSupplier.get();
                         inputOpened(inputStream);
                     } catch (IOException e) {
-                        logger.error("Error trying to open inputStream: {}", e.getMessage(), e);
+                        handleReadError("open inputStream", e);
                         close();
                         return false;
                     }
                 }
                 result = doAdvance(action);
             } catch (RuntimeException e) { // NOPMD must catch runtime exception here.
-                logger.error("Error trying to advance data: {}", e.getMessage(), e);
+                handleReadError("advance data", e);
             }
             if (!result) {
                 close();
             }
             return result;
+        }
+
+        /**
+         * Called when the input cannot be opened or read. By default the error is logged and the stream ends. An
+         * implementation may override this and throw, so that the failure is reported to the task.
+         *
+         * @param action
+         *            what could not be done.
+         * @param error
+         *            the error.
+         */
+        protected void handleReadError(final String action, final Exception error) {
+            logger.error("Error trying to {}: {}", action, error.getMessage(), error);
         }
 
         @Override

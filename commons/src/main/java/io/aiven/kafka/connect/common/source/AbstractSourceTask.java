@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.kafka.connect.errors.ConnectException;
 import org.apache.kafka.connect.source.SourceRecord;
@@ -98,6 +99,11 @@ public abstract class AbstractSourceTask extends SourceTask {
     private Iterator<SourceRecord> sourceRecordIterator;
 
     /**
+     * The reason why the polling thread stopped, reported by {@code poll()} so that it shows up in the task status.
+     */
+    private final AtomicReference<Throwable> pollingFailure = new AtomicReference<>();
+
+    /**
      * Constructor.
      *
      * @param logger
@@ -139,9 +145,11 @@ public abstract class AbstractSourceTask extends SourceTask {
                 } catch (InterruptedException e) {
                     logger.warn("{} interrupted -- EXITING", this.toString());
                 } catch (RuntimeException e) { // NOPMD AvoidCatchingGenericException
+                    pollingFailure.set(e);
                     logger.error("{} failed -- EXITING", this.toString(), e);
                 } catch (Error e) { // NOPMD AvoidCatchingThrowable
                     // without this an Error such as NoClassDefFoundError never reaches the connector log
+                    pollingFailure.set(e);
                     logger.error("{} failed -- EXITING", this.toString(), e);
                     throw e;
                 }
@@ -227,7 +235,7 @@ public abstract class AbstractSourceTask extends SourceTask {
             results = 0 == queue.drainTo(results, maxPollRecords) ? NULL_RESULT : results;
 
             if (results == null && !implemtationPollingThread.isAlive()) {
-                throw new ConnectException(implemtationPollingThread.getName() + " has died");
+                throw pollingThreadDied();
             }
 
             updatePollBackOff(results);
@@ -242,6 +250,16 @@ public abstract class AbstractSourceTask extends SourceTask {
             closeResources();
             return NULL_RESULT;
         }
+    }
+
+    private ConnectException pollingThreadDied() {
+        final String message = implemtationPollingThread.getName() + " has died";
+        final Throwable failure = pollingFailure.get();
+        if (failure == null) {
+            return new ConnectException(message);
+        }
+        final String reason = failure.getMessage() == null ? failure.getClass().getName() : failure.getMessage();
+        return new ConnectException(message + ": " + reason, failure);
     }
 
     private void updatePollBackOff(final List<SourceRecord> results) {

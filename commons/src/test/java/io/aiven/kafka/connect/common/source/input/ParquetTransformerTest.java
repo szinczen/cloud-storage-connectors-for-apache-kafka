@@ -36,6 +36,7 @@ import java.util.stream.Stream;
 
 import org.apache.kafka.connect.data.SchemaAndValue;
 import org.apache.kafka.connect.data.Struct;
+import org.apache.kafka.connect.runtime.errors.ToleranceType;
 
 import io.aiven.kafka.connect.common.config.ParquetTestingFixture;
 import io.aiven.kafka.connect.common.config.SourceCommonConfig;
@@ -69,6 +70,7 @@ final class ParquetTransformerTest {
         final IOSupplier<InputStream> inputStreamIOSupplier = () -> inputStream;
         final SourceCommonConfig s3SourceConfig = mock(SourceCommonConfig.class);
 
+        when(s3SourceConfig.getErrorsTolerance()).thenReturn(ToleranceType.ALL);
         final Stream<SchemaAndValue> recs = parquetTransformer.getRecords(inputStreamIOSupplier, mockParquetData.length,
                 context, s3SourceConfig, 0L);
 
@@ -124,6 +126,7 @@ final class ParquetTransformerTest {
 
         final SourceCommonConfig s3SourceConfig = mock(SourceCommonConfig.class);
 
+        when(s3SourceConfig.getErrorsTolerance()).thenReturn(ToleranceType.ALL);
         final Stream<SchemaAndValue> records = parquetTransformer.getRecords(inputStreamIOSupplier, invalidData.length,
                 context, s3SourceConfig, 0L);
         assertThat(records).isEmpty();
@@ -136,6 +139,12 @@ final class ParquetTransformerTest {
 
         ParquetTransformer.deleteTmpFile(tempFile);
         assertThat(Files.exists(tempFile)).isFalse();
+    }
+
+    private static SourceCommonConfig tolerant() {
+        final SourceCommonConfig config = mock(SourceCommonConfig.class);
+        when(config.getErrorsTolerance()).thenReturn(ToleranceType.ALL);
+        return config;
     }
 
     static byte[] generateMockParquetData() throws IOException {
@@ -152,7 +161,7 @@ final class ParquetTransformerTest {
             context.setPartition(1);
             final IOSupplier<InputStream> inputStreamSupplier = mock(IOSupplier.class);
             final Stream<SchemaAndValue> resultStream = parquetTransformer.getRecords(inputStreamSupplier, 0L, context,
-                    null, 0L);
+                    tolerant(), 0L);
 
             assertThat(resultStream).isEmpty();
         }
@@ -165,7 +174,7 @@ final class ParquetTransformerTest {
             context.setPartition(1);
             final IOSupplier<InputStream> inputStreamSupplier = () -> inputStreamMock;
             final Stream<SchemaAndValue> resultStream = parquetTransformer.getRecords(inputStreamSupplier, 0L, context,
-                    null, 0L);
+                    tolerant(), 0L);
 
             assertThat(resultStream).isEmpty();
         }

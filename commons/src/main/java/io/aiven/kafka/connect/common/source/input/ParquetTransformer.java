@@ -20,6 +20,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,6 +28,7 @@ import java.time.Instant;
 import java.util.function.Consumer;
 
 import org.apache.kafka.connect.data.SchemaAndValue;
+import org.apache.kafka.connect.runtime.errors.ToleranceType;
 
 import io.aiven.kafka.connect.common.config.SourceCommonConfig;
 import io.aiven.kafka.connect.common.source.input.parquet.LocalInputFile;
@@ -62,6 +64,9 @@ public class ParquetTransformer extends Transformer {
     public StreamSpliterator createSpliterator(final IOSupplier<InputStream> inputStreamIOSupplier,
             final long streamLength, final Context<?> context, final SourceCommonConfig sourceConfig) {
 
+        final String sourceName = context.getStorageKey().map(String::valueOf).orElse("unknown");
+        final ToleranceType tolerance = sourceConfig == null ? null : sourceConfig.getErrorsTolerance();
+
         return new StreamSpliterator(LOGGER, inputStreamIOSupplier) {
 
             private ParquetReader<GenericRecord> reader;
@@ -88,6 +93,14 @@ public class ParquetTransformer extends Transformer {
             }
 
             @Override
+            protected void handleReadError(final String action, final Exception error) {
+                ParquetReadException.unlessTolerated(logger, sourceName, tolerance, error).ifPresent(failure -> {
+                    close();
+                    throw failure;
+                });
+            }
+
+            @Override
             protected void doClose() {
                 if (reader != null) {
                     try {
@@ -110,7 +123,7 @@ public class ParquetTransformer extends Transformer {
                         return true;
                     }
                 } catch (IOException e) {
-                    logger.error("Error reading record: {}", e.getMessage(), e);
+                    throw new UncheckedIOException(e);
                 }
                 return false;
             }

@@ -130,6 +130,9 @@ class TransformerStreamingTest {
         final Map<String, String> props = new HashMap<>();
         OutputFormatFragment.setter(props).withFormatType(FormatType.AVRO);
         FileNameFragment.setter(props).template(".*");
+        // only the Parquet transformer reads this: here it should end the stream, ParquetReadErrorTest covers the
+        // default
+        props.put("errors.tolerance", "all");
         lst.add(Arguments.of(TransformerFactory.getTransformer(InputFormat.AVRO),
                 AvroTransformerTest.generateMockAvroData(100).toByteArray(),
                 new SourceCommonConfig(
